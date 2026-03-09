@@ -3,12 +3,17 @@
 namespace App\Filament\Resources\GroupResource\RelationManagers;
 
 use App\Models\Child;
+use App\Models\Lead;
+use App\Models\LeadActivity;
 use Filament\Forms;
+use Filament\Forms\Get;
 use Filament\Forms\Form;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Collection;
+use Illuminate\Support\HtmlString;
 
 class EnrollmentsRelationManager extends RelationManager
 {
@@ -110,28 +115,54 @@ class EnrollmentsRelationManager extends RelationManager
                     ->label('Личное дело')
                     ->icon('heroicon-o-document-text')
                     ->color('info')
-                    ->modalHeading(fn($record) => "Личное дело: {$record->child->first_name} {$record->child->last_name}")
-                    ->modalWidth('2xl')
-                    ->fillForm(fn($record) => [
-                        // Child data
-                        'first_name' => $record->child->first_name,
-                        'last_name' => $record->child->last_name,
-                        'birthdate' => $record->child->birthdate,
-                        'gender' => $record->child->gender,
-                        'parent_name' => $record->child->parent_name,
-                        'parent_phone' => $record->child->parent_phone,
-                        'parent_email' => $record->child->parent_email,
-                        'address' => $record->child->address,
-                        'emergency_contact_name' => $record->child->emergency_contact_name,
-                        'emergency_contact_phone' => $record->child->emergency_contact_phone,
-                        'notes' => $record->child->notes,
-                        'child_status' => $record->child->status,
-                        // Enrollment data
-                        'actual_price' => $record->actual_price,
-                    ])
+                    ->modalHeading(function ($record) {
+                        $completion = $this->getDocumentsCompletionForChild($record->child);
+                        $childName = trim("{$record->child->first_name} {$record->child->last_name}");
+
+                        return "Личное дело: {$childName} • Документы {$completion['done']}/{$completion['total']} ({$completion['percent']}%)";
+                    })
+                    ->modalWidth('5xl')
+                    ->fillForm(function ($record) {
+                        $documents = $this->getPrefilledDocumentsForChild($record->child);
+
+                        return [
+                            // Child data
+                            'first_name' => $record->child->first_name,
+                            'last_name' => $record->child->last_name,
+                            'birthdate' => $record->child->birthdate,
+                            'gender' => $record->child->gender,
+                            'parent_name' => $record->child->parent_name,
+                            'parent_phone' => $record->child->parent_phone,
+                            'parent_email' => $record->child->parent_email,
+                            'address' => $record->child->address,
+                            'emergency_contact_name' => $record->child->emergency_contact_name,
+                            'emergency_contact_phone' => $record->child->emergency_contact_phone,
+                            'notes' => $record->child->notes,
+                            'child_status' => $record->child->status,
+                            'documents' => $documents,
+                            'history_filter' => 'all',
+                            // Enrollment data
+                            'actual_price' => $record->actual_price,
+                        ];
+                    })
                     ->form([
                         Forms\Components\Tabs::make('Личное дело')
                             ->tabs([
+                                Forms\Components\Tabs\Tab::make('Сводка')
+                                    ->icon('heroicon-o-squares-2x2')
+                                    ->schema([
+                                        Forms\Components\Placeholder::make('dossier_summary')
+                                            ->hiddenLabel()
+                                            ->content(function ($record) {
+                                                return new HtmlString(
+                                                    view('filament.components.child-dossier-summary', [
+                                                        'child' => $record->child,
+                                                        'enrollment' => $record,
+                                                    ])->render()
+                                                );
+                                            }),
+                                    ]),
+
                                 Forms\Components\Tabs\Tab::make('Личные данные')
                                     ->icon('heroicon-o-user')
                                     ->schema([
@@ -187,6 +218,44 @@ class EnrollmentsRelationManager extends RelationManager
                                             ])->collapsed(),
                                     ]),
 
+                                Forms\Components\Tabs\Tab::make('Документы')
+                                    ->icon('heroicon-o-check-badge')
+                                    ->schema([
+                                        Forms\Components\Placeholder::make('documents_progress')
+                                            ->hiddenLabel()
+                                            ->content(function (Get $get) {
+                                                $defaultDocuments = $this->getDefaultDocuments();
+                                                $documents = array_merge($defaultDocuments, (array) $get('documents'));
+                                                $done = collect($documents)->filter(fn($value) => (bool) $value)->count();
+                                                $total = count($defaultDocuments);
+                                                $percent = $total > 0 ? (int) round(($done / $total) * 100) : 0;
+
+                                                return new HtmlString(
+                                                    "<div class='rounded-lg border border-green-100 bg-green-50 px-4 py-3 text-sm text-green-800'>Готово документов: <strong>{$done}/{$total}</strong> ({$percent}%)</div>"
+                                                );
+                                            }),
+
+                                        Forms\Components\Grid::make(2)
+                                            ->schema([
+                                                Forms\Components\Toggle::make('documents.contract_signed')
+                                                    ->label('Договор подписан'),
+                                                Forms\Components\Toggle::make('documents.parent_passport')
+                                                    ->label('Паспорт родителя'),
+                                                Forms\Components\Toggle::make('documents.birth_certificate')
+                                                    ->label('Свидетельство о рождении'),
+                                                Forms\Components\Toggle::make('documents.medical_form')
+                                                    ->label('Медкарта 026/у'),
+                                                Forms\Components\Toggle::make('documents.vaccination_card')
+                                                    ->label('Прививочный сертификат'),
+                                                Forms\Components\Toggle::make('documents.personal_data_consent')
+                                                    ->label('Согласие на обработку данных'),
+                                                Forms\Components\Toggle::make('documents.photo_video_consent')
+                                                    ->label('Согласие на фото/видео'),
+                                                Forms\Components\Toggle::make('documents.insurance_policy')
+                                                    ->label('Полис ОМС'),
+                                            ]),
+                                    ]),
+
                                 Forms\Components\Tabs\Tab::make('Оплата')
                                     ->icon('heroicon-o-banknotes')
                                     ->schema([
@@ -196,6 +265,36 @@ class EnrollmentsRelationManager extends RelationManager
                                             ->prefix('₽')
                                             ->suffix('/ мес')
                                             ->helperText('Из этой суммы будут рассчитываться вычеты за болезнь/отпуск'),
+                                    ]),
+
+                                Forms\Components\Tabs\Tab::make('История')
+                                    ->icon('heroicon-o-clock')
+                                    ->schema([
+                                        Forms\Components\Select::make('history_filter')
+                                            ->label('Показывать')
+                                            ->options([
+                                                'all' => 'Все события',
+                                                'calls' => 'Только звонки',
+                                                'messages' => 'Только письма/сообщения',
+                                                'notes' => 'Только заметки',
+                                                'status' => 'Только смена статуса',
+                                            ])
+                                            ->default('all')
+                                            ->dehydrated(false)
+                                            ->live(),
+
+                                        Forms\Components\Placeholder::make('contact_history')
+                                            ->hiddenLabel()
+                                            ->content(function ($record, Get $get) {
+                                                $filter = (string) ($get('history_filter') ?: 'all');
+
+                                                return new HtmlString(
+                                                    view('filament.components.child-contact-history', [
+                                                        'child' => $record->child,
+                                                        'activities' => $this->getHistoryActivitiesForChild($record->child, $filter),
+                                                    ])->render()
+                                                );
+                                            }),
                                     ]),
 
                                 Forms\Components\Tabs\Tab::make('Заметки')
@@ -222,6 +321,7 @@ class EnrollmentsRelationManager extends RelationManager
                             'emergency_contact_name' => $data['emergency_contact_name'] ?? '',
                             'emergency_contact_phone' => $data['emergency_contact_phone'] ?? '',
                             'notes' => $data['notes'] ?? '',
+                            'documents' => array_merge($this->getDefaultDocuments(), (array) ($data['documents'] ?? [])),
                             'status' => $data['child_status'] ?? 'enrolled',
                         ]);
 
@@ -245,5 +345,133 @@ class EnrollmentsRelationManager extends RelationManager
                     Tables\Actions\DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    protected function getDefaultDocuments(): array
+    {
+        return [
+            'contract_signed' => false,
+            'parent_passport' => false,
+            'birth_certificate' => false,
+            'medical_form' => false,
+            'vaccination_card' => false,
+            'personal_data_consent' => false,
+            'photo_video_consent' => false,
+            'insurance_policy' => false,
+        ];
+    }
+
+    protected function getPrefilledDocumentsForChild(Child $child): array
+    {
+        $documents = array_merge(
+            $this->getDefaultDocuments(),
+            (array) ($child->documents ?? []),
+        );
+
+        $lastLead = Lead::query()
+            ->where('child_id', $child->id)
+            ->latest()
+            ->first();
+
+        if ($lastLead) {
+            if (filled($lastLead->parent_passport)) {
+                $documents['parent_passport'] = true;
+            }
+
+            if (filled($lastLead->child_birth_certificate)) {
+                $documents['birth_certificate'] = true;
+            }
+        }
+
+        return $documents;
+    }
+
+    protected function getDocumentsCompletionForChild(Child $child): array
+    {
+        $documents = $this->getPrefilledDocumentsForChild($child);
+        $total = count($this->getDefaultDocuments());
+        $done = collect($documents)->filter(fn($value) => (bool) $value)->count();
+        $percent = $total > 0 ? (int) round(($done / $total) * 100) : 0;
+
+        return [
+            'done' => $done,
+            'total' => $total,
+            'percent' => $percent,
+        ];
+    }
+
+    protected function getHistoryActivitiesForChild(Child $child, string $filter = 'all'): Collection
+    {
+        $leadIds = $this->getLeadIdsForChild($child);
+
+        if (empty($leadIds)) {
+            return collect();
+        }
+
+        $query = LeadActivity::query()
+            ->with(['user', 'lead'])
+            ->whereIn('lead_id', $leadIds)
+            ->latest();
+
+        if ($filter === 'calls') {
+            $query->whereIn('type', ['call', 'phone_call', 'incoming_call', 'outgoing_call']);
+        } elseif ($filter === 'messages') {
+            $query->whereIn('type', ['message', 'email']);
+        } elseif ($filter === 'notes') {
+            $query->where('type', 'note');
+        } elseif ($filter === 'status') {
+            $query->where('type', 'status_changed');
+        }
+
+        return $query
+            ->limit(100)
+            ->get();
+    }
+
+    protected function getLeadIdsForChild(Child $child): array
+    {
+        $leadIds = Lead::query()
+            ->where('child_id', $child->id)
+            ->pluck('id')
+            ->all();
+
+        $parentPhone = $this->normalizePhone($child->parent_phone);
+
+        if ($parentPhone !== '') {
+            $candidates = Lead::query()
+                ->where('organization_id', $child->organization_id)
+                ->whereNotNull('phone')
+                ->get(['id', 'phone']);
+
+            foreach ($candidates as $lead) {
+                $leadPhone = $this->normalizePhone($lead->phone);
+
+                if ($leadPhone === '') {
+                    continue;
+                }
+
+                if ($leadPhone === $parentPhone) {
+                    $leadIds[] = $lead->id;
+                    continue;
+                }
+
+                if (strlen($leadPhone) >= 10 && strlen($parentPhone) >= 10) {
+                    if (substr($leadPhone, -10) === substr($parentPhone, -10)) {
+                        $leadIds[] = $lead->id;
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($leadIds));
+    }
+
+    protected function normalizePhone(?string $phone): string
+    {
+        if (!$phone) {
+            return '';
+        }
+
+        return preg_replace('/\D+/', '', $phone) ?? '';
     }
 }

@@ -10,6 +10,7 @@ class Child extends Model
 {
     protected $fillable = [
         'organization_id',
+        'contact_id',
         'first_name',
         'last_name',
         'birthdate',  // Fixed: was birth_date
@@ -21,11 +22,13 @@ class Child extends Model
         'emergency_contact_name',
         'emergency_contact_phone',
         'notes',
+        'documents',
         'status',
     ];
 
     protected $casts = [
         'birthdate' => 'date',
+        'documents' => 'array',
     ];
 
     /**
@@ -41,8 +44,33 @@ class Child extends Model
         return $this->belongsTo(Organization::class);
     }
 
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo(Contact::class);
+    }
+
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class);
+    }
+
+    public function extraServices(): HasMany
+    {
+        return $this->hasMany(ChildExtraService::class);
+    }
+
+    public function leads(): HasMany
+    {
+        return $this->hasMany(Lead::class);
+    }
+
+    /**
+     * Get total monthly extra services cost
+     */
+    public function getExtraServicesTotalAttribute(): float
+    {
+        return $this->extraServices()
+            ->where('status', 'active')
+            ->sum('price') ?? 0;
     }
 }

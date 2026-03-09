@@ -3,10 +3,9 @@
 namespace App\Filament\Resources\LeadStageResource\Pages;
 
 use App\Filament\Resources\LeadStageResource;
-use App\Models\Organization;
+use App\Support\OrganizationContext;
 use Filament\Actions;
 use Filament\Resources\Pages\ManageRecords;
-use Filament\Facades\Filament;
 
 class ManageLeadStages extends ManageRecords
 {
@@ -17,10 +16,9 @@ class ManageLeadStages extends ManageRecords
         return [
             Actions\CreateAction::make()
                 ->mutateFormDataUsing(function (array $data): array {
-                    // Set organization_id if tenant exists, otherwise use first organization
-                    $data['organization_id'] = Filament::getTenant()?->id
-                        ?? Organization::first()?->id
-                        ?? 1;
+                    if ($organizationId = OrganizationContext::currentId()) {
+                        $data['organization_id'] = $organizationId;
+                    }
                     return $data;
                 }),
         ];

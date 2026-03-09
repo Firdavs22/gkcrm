@@ -9,11 +9,12 @@ use Illuminate\Notifications\Notifiable;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, HasApiTokens;
 
     /**
      * The attributes that are mass assignable.
@@ -31,6 +32,7 @@ class User extends Authenticatable implements FilamentUser
         'tg_username',
         'tg_first_name',
         'tg_last_name',
+        'max_user_id',
         'password',
     ];
 
@@ -59,7 +61,13 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->role === 'admin' || $this->status === 'active';
+        if ($this->role === 'admin') {
+            return true;
+        }
+
+        // DB roles: admin, sales, teacher, accountant
+        return $this->status === 'active'
+            && in_array($this->role, ['sales', 'teacher', 'accountant']);
     }
 
     public function organization(): BelongsTo

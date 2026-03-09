@@ -18,8 +18,16 @@ class UserResource extends Resource
     protected static ?string $model = User::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-users';
-    protected static ?string $navigationGroup = 'Настройки';
+    protected static ?string $navigationLabel = 'Пользователи';
+    protected static ?string $modelLabel = 'Пользователь';
+    protected static ?string $pluralModelLabel = 'Пользователи';
+    protected static ?string $navigationGroup = 'Администрирование';
     protected static ?int $navigationSort = 2;
+
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->role === 'admin';
+    }
 
     public static function form(Form $form): Form
     {
@@ -29,37 +37,49 @@ class UserResource extends Resource
                     ->relationship('organization', 'name')
                     ->nullable(),
                 Forms\Components\Select::make('role')
+                    ->label('Роль')
                     ->options([
-                        'admin' => 'Admin',
-                        'sales' => 'Sales',
-                        'teacher' => 'Teacher',
-                        'accountant' => 'Accountant',
+                        'admin' => 'Администратор',
+                        'manager' => 'Менеджер',
+                        'educator' => 'Воспитатель',
+                        'accountant' => 'Бухгалтер',
                     ])
                     ->required()
-                    ->default('sales'),
+                    ->default('manager'),
                 Forms\Components\Select::make('status')
+                    ->label('Статус')
                     ->options([
-                        'pending' => 'Pending',
-                        'active' => 'Active',
-                        'blocked' => 'Blocked',
+                        'pending' => 'Ожидает',
+                        'active' => 'Активен',
+                        'blocked' => 'Заблокирован',
                     ])
                     ->required()
                     ->default('pending'),
                 Forms\Components\TextInput::make('name')
+                    ->label('Имя')
                     ->maxLength(255),
                 Forms\Components\TextInput::make('email')
+                    ->label('Email')
                     ->email()
                     ->maxLength(255)
                     ->unique(ignoreRecord: true),
                 Forms\Components\TextInput::make('phone')
+                    ->label('Телефон')
                     ->tel()
                     ->maxLength(255),
                 Forms\Components\TextInput::make('telegram_id')
+                    ->label('Telegram ID')
                     ->numeric()
                     ->maxLength(255),
                 Forms\Components\TextInput::make('tg_username')
+                    ->label('Telegram Username')
                     ->maxLength(255),
+                Forms\Components\TextInput::make('max_user_id')
+                    ->label('MAX User ID')
+                    ->maxLength(255)
+                    ->helperText('ID пользователя в MAX для авторизации через OTP'),
                 Forms\Components\TextInput::make('password')
+                    ->label('Пароль')
                     ->password()
                     ->dehydrated(fn($state) => filled($state))
                     ->required(fn(string $context): bool => $context === 'create'),

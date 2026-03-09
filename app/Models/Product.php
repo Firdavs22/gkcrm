@@ -10,6 +10,7 @@ class Product extends Model
     protected $fillable = [
         'organization_id',
         'name',
+        'category',
         'description',
         'base_price',
         'is_active',

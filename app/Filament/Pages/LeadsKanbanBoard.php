@@ -15,15 +15,18 @@ use Illuminate\Support\Collection;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Section;
+use Filament\Support\RawJs;
+use Carbon\Carbon;
 use Filament\Forms\Components\Grid;
 use Filament\Actions\CreateAction;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Livewire\Attributes\On;
+use App\Livewire\LeadTimeline;
+use App\Support\OrganizationContext;
 
 class LeadsKanbanBoard extends KanbanBoard
 {
@@ -78,9 +81,12 @@ class LeadsKanbanBoard extends KanbanBoard
 
     public function getStatusCounts(): array
     {
+        $organizationId = OrganizationContext::currentId();
         $counts = [];
         foreach ($this->statuses() as $status) {
-            $counts[$status['id']] = Lead::where('status', $status['id'])->count();
+            $counts[$status['id']] = Lead::where('status', $status['id'])
+                ->when($organizationId, fn($q) => $q->where('organization_id', $organizationId))
+                ->count();
         }
         return $counts;
     }
@@ -92,7 +98,7 @@ class LeadsKanbanBoard extends KanbanBoard
                 ->model(Lead::class)
                 ->form([
                     Hidden::make('organization_id')
-                        ->default(fn() => auth()->user()->organization_id ?? 1),
+                        ->default(fn() => OrganizationContext::currentId()),
 
                     Section::make('Контакты родителя')
                         ->schema([
@@ -101,7 +107,12 @@ class LeadsKanbanBoard extends KanbanBoard
                                 ->required(),
                             TextInput::make('phone')
                                 ->label('Телефон')
+                                ->placeholder('+79161234567')
                                 ->tel()
+                                ->rule('regex:/^(\+7|8)\d{10}$/')
+                                ->validationMessages([
+                                    'regex' => 'Формат: +7XXXXXXXXXX или 8XXXXXXXXXX',
+                                ])
                                 ->required(),
                             TextInput::make('email')
                                 ->label('Email')
@@ -112,15 +123,36 @@ class LeadsKanbanBoard extends KanbanBoard
                         ->schema([
                             TextInput::make('child_name')
                                 ->label('Имя ребёнка'),
-                            DatePicker::make('child_birthdate')
-                                ->label('Дата рождения'),
+                            TextInput::make('child_birthdate')
+                                ->label('Дата рождения')
+                                ->placeholder('15.06.2020')
+                                ->helperText('Формат: ДД.ММ.ГГГГ')
+                                ->rule('regex:/^\d{2}\.\d{2}\.\d{4}$/')
+                                ->validationMessages([
+                                    'regex' => 'Введите дату в формате ДД.ММ.ГГГГ',
+                                ])
+                                ->formatStateUsing(fn($state) => $state ? Carbon::parse($state)->format('d.m.Y') : null)
+                                ->dehydrateStateUsing(function ($state) {
+                                    if (!$state)
+                                        return null;
+                                    try {
+                                        return Carbon::createFromFormat('d.m.Y', $state)->format('Y-m-d');
+                                    } catch (\Exception $e) {
+                                        return null;
+                                    }
+                                }),
                         ])->columns(2),
 
                     Section::make('Детали лида')
                         ->schema([
                             Select::make('desired_product_id')
                                 ->label('Интересующий продукт')
-                                ->options(Product::all()->pluck('name', 'id'))
+                                ->options(function () {
+                                    $organizationId = OrganizationContext::currentId();
+                                    return Product::query()
+                                        ->when($organizationId, fn($q) => $q->where('organization_id', $organizationId))
+                                        ->pluck('name', 'id');
+                                })
                                 ->searchable()
                                 ->placeholder('Выберите продукт'),
                             Select::make('priority')
@@ -139,6 +171,9 @@ class LeadsKanbanBoard extends KanbanBoard
                     Hidden::make('status')->default('new'),
                 ])
                 ->mutateFormDataUsing(function (array $data): array {
+                    if ($organizationId = OrganizationContext::currentId()) {
+                        $data['organization_id'] = $organizationId;
+                    }
                     $data['last_activity_at'] = now();
                     return $data;
                 })
@@ -156,9 +191,11 @@ class LeadsKanbanBoard extends KanbanBoard
 
     protected function records(): Collection
     {
+        $organizationId = OrganizationContext::currentId();
         return Lead::query()
             ->with(['desiredProduct', 'activities'])
             ->where('status', '!=', 'won')
+            ->when($organizationId, fn($q) => $q->where('organization_id', $organizationId))
             ->latest('updated_at')
             ->get();
     }
@@ -168,7 +205,10 @@ class LeadsKanbanBoard extends KanbanBoard
      */
     public function onStatusChanged(int|string $recordId, string $status, array $fromOrderedIds, array $toOrderedIds): void
     {
-        $lead = Lead::find($recordId);
+        $organizationId = OrganizationContext::currentId();
+        $lead = Lead::query()
+            ->when($organizationId, fn($q) => $q->where('organization_id', $organizationId))
+            ->find($recordId);
 
         if (!$lead) {
             return;
@@ -221,7 +261,10 @@ class LeadsKanbanBoard extends KanbanBoard
     public function saveProductSelection(): void
     {
         if ($this->selectedLeadId && $this->selectedProductId) {
-            $lead = Lead::find($this->selectedLeadId);
+            $organizationId = OrganizationContext::currentId();
+            $lead = Lead::query()
+                ->when($organizationId, fn($q) => $q->where('organization_id', $organizationId))
+                ->find($this->selectedLeadId);
             if ($lead) {
                 $lead->update([
                     'desired_product_id' => $this->selectedProductId,
@@ -229,7 +272,9 @@ class LeadsKanbanBoard extends KanbanBoard
                     'last_activity_at' => now(),
                 ]);
 
-                $product = Product::find($this->selectedProductId);
+                $product = Product::query()
+                    ->when($organizationId, fn($q) => $q->where('organization_id', $organizationId))
+                    ->find($this->selectedProductId);
                 LeadActivity::create([
                     'lead_id' => $lead->id,
                     'type' => 'product_selected',
@@ -364,16 +409,63 @@ class LeadsKanbanBoard extends KanbanBoard
      */
     public function recordClicked(int|string $recordId, array $data): void
     {
-        $this->selectedLead = Lead::with([
-            'desiredProduct',
-            'activities' => function ($q) {
-                $q->latest()->limit(20);
-            }
-        ])->find($recordId);
+        $organizationId = OrganizationContext::currentId();
 
-        if ($this->selectedLead) {
-            $this->dispatch('open-modal', id: 'lead-detail-modal');
+        $this->selectedLead = Lead::query()
+            ->with([
+                'desiredProduct',
+                'activities' => fn($query) => $query->latest(),
+            ])
+            ->when($organizationId, fn($query) => $query->where('organization_id', $organizationId))
+            ->find($recordId);
+
+        if (!$this->selectedLead) {
+            Notification::make()
+                ->title('Лид не найден')
+                ->warning()
+                ->send();
+            return;
         }
+
+        $this->newActivityType = null;
+        $this->newActivityNote = '';
+        $this->nextTaskDate = null;
+
+        $this->dispatch('open-modal', id: 'lead-detail-modal');
+    }
+
+    protected function getEditAction(): Action
+    {
+        return Action::make('edit')
+            ->model(Lead::class)
+            ->modalWidth('4xl')
+            ->modalHeading(fn(Lead $record) => $record->parent_name . ' - ' . $record->child_name)
+            ->form([
+                Section::make('Ключевая информация')
+                    ->schema([
+                        TextInput::make('phone')
+                            ->label('Телефон')
+                            ->prefixIcon('heroicon-m-phone'),
+                        TextInput::make('parent_name')
+                            ->label('Родитель'),
+                        TextInput::make('child_name')
+                            ->label('Ребенок'),
+                        TextInput::make('child_birthdate')
+                            ->label('Год рождения')
+                            ->formatStateUsing(fn($state) => $state ? Carbon::parse($state)->year : '-'),
+                        TextInput::make('utm_source')
+                            ->label('UTM Метка'),
+                        Select::make('desired_product_id')
+                            ->relationship('desiredProduct', 'name')
+                            ->label('Продукт'),
+                    ])->columns(3),
+
+                Section::make('История взаимодействия')
+                    ->schema([
+                        \Filament\Forms\Components\Livewire::make(LeadTimeline::class)
+                            ->key('timeline'),
+                    ]),
+            ]);
     }
 
     /**
@@ -443,5 +535,118 @@ class LeadsKanbanBoard extends KanbanBoard
             return collect();
         }
         return $this->selectedLead->activities()->latest()->limit(20)->get();
+    }
+
+    /**
+     * Move lead to "later" stage (bell button)
+     */
+    public function moveToLater(int $recordId): void
+    {
+        $lead = Lead::find($recordId);
+        if (!$lead)
+            return;
+
+        $oldStatus = $lead->status;
+        $lead->update([
+            'status' => 'later',
+            'last_activity_at' => now(),
+        ]);
+
+        LeadActivity::create([
+            'lead_id' => $lead->id,
+            'type' => 'status_changed',
+            'description' => 'Перенесён в "Связаться позже"',
+        ]);
+
+        Notification::make()
+            ->title('🔔 Связаться позже')
+            ->body('Лид перемещён в стадию "Связаться позже"')
+            ->success()
+            ->send();
+    }
+
+    /**
+     * Move lead to next stage in pipeline (next button)
+     */
+    public function moveToNextStage(int $recordId): void
+    {
+        $lead = Lead::find($recordId);
+        if (!$lead)
+            return;
+
+        $pipeline = ['new', 'contact', 'excursion', 'meeting', 'contract'];
+        $currentIndex = array_search($lead->status, $pipeline);
+
+        if ($currentIndex === false || $currentIndex >= count($pipeline) - 1) {
+            Notification::make()
+                ->title('Лид уже на последней стадии')
+                ->warning()
+                ->send();
+            return;
+        }
+
+        $nextStatus = $pipeline[$currentIndex + 1];
+
+        // If moving to contact and no product — trigger product selection modal
+        if ($nextStatus === 'contact' && !$lead->desired_product_id) {
+            $this->selectedLeadId = $recordId;
+            $this->pendingStatus = $nextStatus;
+            $this->dispatch('open-modal', id: 'select-product-modal');
+            return;
+        }
+
+        $statusNames = [
+            'new' => 'Новый лид',
+            'contact' => 'Общение',
+            'excursion' => 'Экскурсия',
+            'meeting' => 'Встреча',
+            'contract' => 'Договор',
+        ];
+
+        $oldName = $statusNames[$lead->status] ?? $lead->status;
+        $newName = $statusNames[$nextStatus] ?? $nextStatus;
+
+        $lead->update([
+            'status' => $nextStatus,
+            'last_activity_at' => now(),
+        ]);
+
+        LeadActivity::create([
+            'lead_id' => $lead->id,
+            'type' => 'status_changed',
+            'description' => "Статус изменён: {$oldName} → {$newName}",
+        ]);
+
+        Notification::make()
+            ->title("➡️ {$newName}")
+            ->success()
+            ->send();
+    }
+
+    /**
+     * Mark lead as lost (delete button)
+     */
+    public function markAsLost(int $recordId): void
+    {
+        $lead = Lead::find($recordId);
+        if (!$lead)
+            return;
+
+        $lead->update([
+            'status' => 'lost',
+            'last_activity_at' => now(),
+        ]);
+
+        LeadActivity::create([
+            'lead_id' => $lead->id,
+            'type' => 'status_changed',
+            'description' => 'Лид отмечен как "Отказ"',
+        ]);
+
+        Notification::make()
+            ->title('❌ Отказ')
+            ->body('Лид перемещён в стадию "Отказ"')
+            ->danger()
+            ->send();
     }
 }

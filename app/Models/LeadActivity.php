@@ -13,6 +13,12 @@ class LeadActivity extends Model
         'type',
         'description',
         'payload',
+        'entry_id',
+        'recording_id',
+        'call_duration',
+        'call_direction',
+        'caller_number',
+        'called_number',
     ];
 
     protected $casts = [

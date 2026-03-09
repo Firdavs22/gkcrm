@@ -35,4 +35,17 @@ return [
         ],
     ],
 
+    'telegram' => [
+        'bot_token' => env('TELEGRAM_BOT_TOKEN', ''),
+    ],
+
+    'max' => [
+        'bot_token' => env('MAX_BOT_TOKEN', ''),
+    ],
+
+    'mango' => [
+        'api_key' => env('MANGO_API_KEY', ''),
+        'api_salt' => env('MANGO_API_SALT', ''),
+    ],
+
 ];

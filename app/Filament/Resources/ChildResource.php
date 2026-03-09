@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\ChildResource\Pages;
+use App\Filament\Resources\ChildResource\RelationManagers;
 use App\Models\Child;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -15,9 +16,10 @@ class ChildResource extends Resource
     protected static ?string $model = Child::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-user';
-    protected static bool $shouldRegisterNavigation = false;
+    protected static ?string $navigationGroup = 'Направления';
     protected static ?string $modelLabel = 'Ребенок';
     protected static ?string $pluralModelLabel = 'Дети';
+    protected static ?int $navigationSort = 2;
 
     public static function form(Form $form): Form
     {
@@ -144,7 +146,7 @@ class ChildResource extends Resource
     public static function getRelations(): array
     {
         return [
-            //
+            RelationManagers\ExtraServicesRelationManager::class,
         ];
     }
 
@@ -152,6 +154,8 @@ class ChildResource extends Resource
     {
         return [
             'index' => Pages\ListChildren::route('/'),
+            'create' => Pages\CreateChild::route('/create'),
+            'edit' => Pages\EditChild::route('/{record}/edit'),
         ];
     }
 }

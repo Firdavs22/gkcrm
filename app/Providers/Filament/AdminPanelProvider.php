@@ -11,6 +11,8 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\Widgets;
+use App\Models\Organization;
+use App\Support\OrganizationContext;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -28,8 +30,18 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login(\App\Filament\Pages\Auth\Login::class)
-            ->brandName(fn() => \App\Models\Organization::first()?->name ?? '22GK CRM')
-            ->brandLogo(fn() => ($logo = \App\Models\Organization::first()?->branding['logo'] ?? null) ? asset('storage/' . $logo) : null)
+            ->brandName(function () {
+                $organizationId = OrganizationContext::currentId();
+                return $organizationId
+                    ? (Organization::find($organizationId)?->name ?? '22GK CRM')
+                    : '22GK CRM';
+            })
+            ->brandLogo(function () {
+                $organizationId = OrganizationContext::currentId();
+                $organization = $organizationId ? Organization::find($organizationId) : null;
+                $logo = $organization?->branding['logo'] ?? null;
+                return $logo ? asset('storage/' . $logo) : null;
+            })
             ->brandLogoHeight('3rem')
             ->colors([
                 'primary' => '#4A91CD', // Blue
@@ -45,10 +57,11 @@ class AdminPanelProvider extends PanelProvider
                 \Filament\Navigation\NavigationGroup::make()
                     ->label('Настройки')
                     ->icon('heroicon-o-cog-6-tooth')
-                    ->collapsible(true),
+                    ->collapsible(true)
+                    ->collapsed(true),
             ])
             ->navigationItems(
-                \App\Models\Product::all()->map(
+                \Illuminate\Support\Facades\Cache::remember('nav_products', 300, fn() => \App\Models\Product::all())->map(
                     fn($product) =>
                     \Filament\Navigation\NavigationItem::make($product->name)
                         ->group('Направления')
@@ -56,15 +69,33 @@ class AdminPanelProvider extends PanelProvider
                         ->url('/admin/groups?tableFilters[product][value]=' . $product->id, shouldOpenInNewTab: false)
                 )->toArray()
             )
+            ->renderHook(
+                'panels::sidebar.nav.start',
+                fn() => new \Illuminate\Support\HtmlString('
+                    <style>
+                        .fi-sidebar-nav {
+                            display: flex;
+                            flex-direction: column;
+                            height: 100%;
+                        }
+                        .fi-sidebar-nav > ul {
+                            flex: 1;
+                            display: flex;
+                            flex-direction: column;
+                        }
+                        .fi-sidebar-nav > ul > li:last-child {
+                            margin-top: auto;
+                        }
+                    </style>
+                ')
+            )
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
             ->pages([
-                Pages\Dashboard::class,
+                // Custom dashboard is auto-discovered
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets([
-                Widgets\AccountWidget::class,
-                Widgets\FilamentInfoWidget::class,
             ])
             ->middleware([
                 EncryptCookies::class,

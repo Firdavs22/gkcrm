@@ -11,6 +11,7 @@ class Lead extends Model
 {
     protected $fillable = [
         'organization_id',
+        'contact_id',
         'status',
         'priority',
         'parent_name',
@@ -89,6 +90,11 @@ class Lead extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo(Contact::class);
     }
 
     public function child(): BelongsTo

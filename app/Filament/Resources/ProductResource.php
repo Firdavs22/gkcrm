@@ -21,8 +21,13 @@ class ProductResource extends Resource
 
     protected static ?string $modelLabel = 'Продукт';
     protected static ?string $pluralModelLabel = 'Продукты';
-    protected static ?string $navigationGroup = 'Настройки';
+    protected static ?string $navigationGroup = 'Администрирование';
     protected static ?int $navigationSort = 3;
+
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->role === 'admin';
+    }
 
     public static function form(Form $form): Form
     {
@@ -33,11 +38,23 @@ class ProductResource extends Resource
                 Forms\Components\TextInput::make('name')
                     ->label('Название')
                     ->required(),
+                Forms\Components\Select::make('category')
+                    ->label('Категория')
+                    ->options([
+                        'main' => 'Основной',
+                        'additional' => 'Дополнительный',
+                    ])
+                    ->default('main')
+                    ->required(),
                 Forms\Components\Textarea::make('description')
+                    ->label('Описание')
                     ->columnSpanFull(),
                 Forms\Components\TextInput::make('base_price')
-                    ->numeric(),
+                    ->label('Базовая цена')
+                    ->numeric()
+                    ->suffix('₽'),
                 Forms\Components\Toggle::make('is_active')
+                    ->label('Активен')
                     ->required(),
             ]);
     }
@@ -46,22 +63,33 @@ class ProductResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('organization.name')
-                    ->numeric()
-                    ->sortable(),
                 Tables\Columns\TextColumn::make('name')
-                    ->searchable(),
+                    ->label('Название')
+                    ->searchable()
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('category')
+                    ->label('Категория')
+                    ->badge()
+                    ->color(fn(string $state): string => match ($state) {
+                        'main' => 'primary',
+                        'additional' => 'warning',
+                        default => 'gray',
+                    })
+                    ->formatStateUsing(fn(string $state): string => match ($state) {
+                        'main' => 'Основной',
+                        'additional' => 'Дополнительный',
+                        default => $state,
+                    }),
                 Tables\Columns\TextColumn::make('base_price')
-                    ->numeric()
+                    ->label('Цена')
+                    ->money('RUB')
                     ->sortable(),
                 Tables\Columns\IconColumn::make('is_active')
+                    ->label('Активен')
                     ->boolean(),
                 Tables\Columns\TextColumn::make('created_at')
-                    ->dateTime()
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                Tables\Columns\TextColumn::make('updated_at')
-                    ->dateTime()
+                    ->label('Создан')
+                    ->dateTime('d.m.Y')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

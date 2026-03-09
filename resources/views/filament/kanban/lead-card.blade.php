@@ -1,9 +1,9 @@
 @php
     use Carbon\Carbon;
-    
+
     $parentName = $record->parent_name ?: 'Родитель';
     $childName = $record->child_name ?: $parentName;
-    
+
     // Calculate child age
     $birthdate = $record->child_birthdate ?? $record->birth_date;
     $childAge = null;
@@ -21,153 +21,171 @@
             };
         }
     }
-    
+
     // Get last activity
     $lastActivity = $record->activities()->latest()->first();
     $activityText = $lastActivity ? $lastActivity->description : 'Лид создан';
     $activityTime = $lastActivity ? $lastActivity->created_at : $record->created_at;
-    
-    // Activity type icons
+
+    // Call-specific info for the card
+    $lastCall = $record->activities()->where('type', 'call')->latest()->first();
+    $hasRecording = $lastCall && $lastCall->recording_id;
+    $callCount = $record->activities()->where('type', 'call')->count();
+
+    // Activity type icons (Material Symbols)
     $activityIcons = [
-        'call' => '📞',
-        'message' => '💬',
-        'meeting' => '🤝',
-        'visit' => '🏠',
-        'note' => '📝',
-        'created' => '✨',
-        'status_changed' => '🔄',
-        'product_selected' => '🛍️',
-        'enrolled' => '🎓',
+        'call' => 'call',
+        'message' => 'chat',
+        'meeting' => 'handshake',
+        'visit' => 'home',
+        'note' => 'edit_note',
+        'created' => 'add_circle',
+        'status_changed' => 'sync',
+        'product_selected' => 'shopping_bag',
+        'enrolled' => 'school',
     ];
-    $activityIcon = $lastActivity ? ($activityIcons[$lastActivity->type] ?? '📌') : '✨';
-    
-    // Status labels and colors
-    $statusLabels = [
-        'new' => 'Новый',
-        'contact' => 'Общение',
-        'excursion' => 'Экскурсия',
-        'meeting' => 'Встреча',
-        'contract' => 'Договор',
-        'later' => 'Позже',
-        'lost' => 'Отказ',
-    ];
-    
+    $activityIcon = $lastActivity ? ($activityIcons[$lastActivity->type] ?? 'push_pin') : 'add_circle';
+
+    // Status colors
     $statusColors = [
-        'new' => 'bg-green-500 text-white',
-        'contact' => 'bg-blue-500 text-white',
-        'excursion' => 'bg-orange-500 text-white',
-        'meeting' => 'bg-purple-500 text-white',
-        'contract' => 'bg-emerald-500 text-white',
-        'later' => 'bg-gray-500 text-white',
-        'lost' => 'bg-red-500 text-white',
+        'new' => ['bg' => 'rgba(59,130,246,0.1)', 'color' => '#2563eb', 'label' => 'Новый'],
+        'contact' => ['bg' => 'rgba(245,158,11,0.1)', 'color' => '#d97706', 'label' => 'Общение'],
+        'excursion' => ['bg' => 'rgba(168,85,247,0.1)', 'color' => '#9333ea', 'label' => 'Экскурсия'],
+        'meeting' => ['bg' => 'rgba(236,72,153,0.1)', 'color' => '#db2777', 'label' => 'Встреча'],
+        'contract' => ['bg' => 'rgba(34,197,94,0.1)', 'color' => '#16a34a', 'label' => 'Договор'],
+        'later' => ['bg' => 'rgba(156,163,175,0.1)', 'color' => '#6b7280', 'label' => 'Позже'],
+        'lost' => ['bg' => 'rgba(239,68,68,0.1)', 'color' => '#dc2626', 'label' => 'Отказ'],
     ];
+    $sc = $statusColors[$record->status] ?? ['bg' => 'rgba(156,163,175,0.1)', 'color' => '#6b7280', 'label' => $record->status];
+
+    // ── Parse structured notes (from improved Tilda webhook) ──
+    $notesData = null;
+    $messengerType = null;
+    $messengerLabel = null;
+    $extraFields = [];
+    if ($record->notes) {
+        $parsed = json_decode($record->notes, true);
+        if (is_array($parsed)) {
+            $notesData = $parsed;
+            $messengerType = $parsed['messenger_type'] ?? null;
+            $extraFields = $parsed['extra_fields'] ?? [];
+
+            // Readable messenger label
+            $messengerLabels = [
+                'phone' => ['icon' => 'call', 'label' => 'Телефон'],
+                'whatsapp' => ['icon' => 'chat', 'label' => 'WhatsApp'],
+                'telegram' => ['icon' => 'send', 'label' => 'Telegram'],
+                'viber' => ['icon' => 'forum', 'label' => 'Viber'],
+            ];
+            $messengerLabel = $messengerLabels[$messengerType] ?? null;
+        }
+    }
+
+    // Source label & icon
+    $sourceLabels = [
+        'tilda' => ['icon' => 'language', 'label' => 'Тильда'],
+        'website' => ['icon' => 'language', 'label' => 'Сайт'],
+        'instagram' => ['icon' => 'photo_camera', 'label' => 'Instagram'],
+        'telegram' => ['icon' => 'send', 'label' => 'Telegram'],
+        'phone_call' => ['icon' => 'call', 'label' => 'Звонок'],
+        'referral' => ['icon' => 'group', 'label' => 'Рекомендация'],
+    ];
+    $sourceInfo = $sourceLabels[$record->source ?? ''] ?? null;
 @endphp
 
-<div 
-    id="{{ $record->getKey() }}" 
-    wire:click="recordClicked('{{ $record->getKey() }}', {{ @json_encode($record) }})"
-    class="record bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 hover:shadow-lg transition-all duration-200 cursor-pointer p-4"
->
-    {{-- Header: Avatar + Name + Status Badge --}}
-    <div class="flex items-start gap-3 mb-3">
-        {{-- Avatar --}}
-        <div class="h-11 w-11 rounded-full bg-gradient-to-br from-green-100 to-green-200 border-2 border-green-400 flex items-center justify-center flex-shrink-0">
-            <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-            </svg>
-        </div>
-        
-        {{-- Name + Parent --}}
-        <div class="flex-1 min-w-0">
-            <div class="font-bold text-gray-900 dark:text-white text-base truncate">
-                {{ $childName }}
-            </div>
-            <div class="text-sm text-gray-400 dark:text-gray-500 truncate">
-                {{ $parentName }}
-            </div>
-        </div>
-        
-        {{-- Status Badge --}}
-        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold {{ $statusColors[$record->status] ?? 'bg-gray-500 text-white' }}">
-            {{ $statusLabels[$record->status] ?? $record->status }}
-        </span>
-    </div>
-    
-    {{-- Info Rows --}}
-    <div class="space-y-1.5 mb-3 text-sm">
-        {{-- Phone --}}
-        @if($record->phone)
-            <div class="flex items-center gap-2.5 text-gray-600 dark:text-gray-300">
-                <span class="text-gray-400">📞</span>
-                <span>{{ $record->phone }}</span>
-            </div>
+<div id="{{ $record->getKey() }}" wire:click="recordClicked('{{ $record->getKey() }}', {{ @json_encode($record) }})"
+    style="display: flex; flex-direction: column; gap: 0.65rem; border-radius: 0.75rem; background: white; padding: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.06); border: 1px solid transparent; cursor: pointer; transition: all 0.2s;"
+    onmouseover="this.style.borderColor='rgba(19,236,91,0.5)'; this.style.boxShadow='0 4px 12px rgba(0,0,0,0.08)';"
+    onmouseout="this.style.borderColor='transparent'; this.style.boxShadow='0 1px 3px rgba(0,0,0,0.06)';"
+    class="record">
+
+    {{-- Top row: Product + Source --}}
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        @if($record->desiredProduct)
+            <span
+                style="padding: 0.2rem 0.5rem; border-radius: 0.375rem; background: rgba(168,85,247,0.1); color: #9333ea; font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">{{ $record->desiredProduct->name }}</span>
+        @else
+            <span
+                style="padding: 0.2rem 0.5rem; border-radius: 0.375rem; background: rgba(156,163,175,0.1); color: #6b7280; font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">Лид</span>
         @endif
-        
-        {{-- Age --}}
-        @if($childAge)
-            <div class="flex items-center gap-2.5 text-gray-600 dark:text-gray-300">
-                <span class="text-gray-400">👶</span>
-                <span>{{ $childAge }}</span>
-            </div>
+        @if($sourceInfo)
+            <span style="display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.6rem; color: #9abfac;">
+                <span class="material-symbols-outlined" style="font-size: 12px;">{{ $sourceInfo['icon'] }}</span>
+                {{ $sourceInfo['label'] }}
+            </span>
         @endif
-        
-        {{-- Date --}}
-        <div class="flex items-center gap-2.5 text-gray-600 dark:text-gray-300">
-            <span class="text-gray-400">📅</span>
-            <span>{{ $birthdate ? Carbon::parse($birthdate)->format('d.m.Y') : $record->created_at->format('d.m.Y') }}</span>
-        </div>
     </div>
-    
+
+    {{-- Name + Parent --}}
+    <div>
+        <div style="font-size: 0.9375rem; font-weight: 700; color: #0d1b12; line-height: 1.3;">{{ $childName }}</div>
+        @if($childName !== $parentName)
+            <div style="font-size: 0.75rem; color: #4c9a66;">{{ $parentName }}</div>
+        @endif
+    </div>
+
+    {{-- Contact Info --}}
+    @if($record->phone)
+        <div
+            style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: #4c9a66; background: #f6f8f6; padding: 0.4rem 0.6rem; border-radius: 0.5rem;">
+            <span class="material-symbols-outlined" style="font-size: 14px;">call</span>
+            <span>{{ $record->phone }}</span>
+            @if($messengerLabel)
+                <span
+                    style="margin-left: auto; display: inline-flex; align-items: center; gap: 0.15rem; font-size: 0.6rem; color: #9abfac;">
+                    <span class="material-symbols-outlined" style="font-size: 11px;">{{ $messengerLabel['icon'] }}</span>
+                    {{ $messengerLabel['label'] }}
+                </span>
+            @endif
+        </div>
+    @endif
+
+    {{-- Age + Child info row --}}
+    @if($childAge)
+        <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: #4c9a66;">
+            <span class="material-symbols-outlined" style="font-size: 14px;">child_care</span>
+            <span>{{ $childAge }}</span>
+        </div>
+    @endif
+
+    {{-- Extra Tilda Fields (dynamic) --}}
+    @if(!empty($extraFields))
+        <div style="display: flex; flex-wrap: wrap; gap: 0.3rem;">
+            @foreach(array_slice($extraFields, 0, 3) as $key => $value)
+                <span
+                    style="display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.15rem 0.4rem; border-radius: 0.25rem; background: #f0f7f2; font-size: 0.625rem; color: #4c9a66;">
+                    <span class="material-symbols-outlined" style="font-size: 11px;">label</span>
+                    {{ Str::limit($key, 12) }}: {{ Str::limit($value, 18) }}
+                </span>
+            @endforeach
+            @if(count($extraFields) > 3)
+                <span style="font-size: 0.6rem; color: #9abfac; padding: 0.15rem 0.3rem;">+{{ count($extraFields) - 3 }}</span>
+            @endif
+        </div>
+    @endif
+
+    {{-- Call activity badge (Mango Office) --}}
+    @if($callCount > 0)
+        <div
+            style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.7rem; color: #2563eb; background: rgba(59,130,246,0.07); padding: 0.35rem 0.6rem; border-radius: 0.5rem;">
+            <span class="material-symbols-outlined" style="font-size: 14px;">call</span>
+            <span>{{ $callCount }} {{ $callCount === 1 ? 'звонок' : ($callCount < 5 ? 'звонка' : 'звонков') }}</span>
+            @if($hasRecording)
+                <span
+                    style="margin-left: auto; display: inline-flex; align-items: center; gap: 0.15rem; font-size: 0.6rem; color: #16a34a;">
+                    <span class="material-symbols-outlined" style="font-size: 11px;">mic</span>
+                    запись
+                </span>
+            @endif
+        </div>
+    @endif
+
     {{-- Last Activity --}}
-    <div class="mb-3 p-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-        <div class="flex items-center gap-2 text-xs">
-            <span>{{ $activityIcon }}</span>
-            <span class="text-gray-600 dark:text-gray-300 truncate flex-1">{{ Str::limit($activityText, 30) }}</span>
-            <span class="text-gray-400 whitespace-nowrap">{{ $activityTime->diffForHumans(short: true) }}</span>
-        </div>
-    </div>
-    
-    {{-- Action Buttons --}}
-    <div class="flex items-center gap-1.5 pt-2 border-t border-gray-100 dark:border-gray-700">
-        {{-- Далее --}}
-        <button 
-            wire:click.stop
-            class="flex-1 px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600"
-        >
-            Далее
-        </button>
-        
-        {{-- Bell --}}
-        <button 
-            wire:click.stop
-            class="p-1.5 text-gray-500 bg-white border border-gray-200 hover:bg-orange-50 hover:text-orange-500 rounded-lg transition dark:bg-gray-700 dark:border-gray-600"
-            title="Напоминание"
-        >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-            </svg>
-        </button>
-        
-        {{-- Plus --}}
-        <button 
-            wire:click.stop
-            class="p-1.5 text-gray-500 bg-white border border-gray-200 hover:bg-blue-50 hover:text-blue-500 rounded-lg transition dark:bg-gray-700 dark:border-gray-600"
-            title="Добавить активность"
-        >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-            </svg>
-        </button>
-        
-        {{-- Delete --}}
-        <button 
-            wire:click.stop
-            class="p-1.5 text-gray-500 bg-white border border-gray-200 hover:bg-red-50 hover:text-red-500 rounded-lg transition dark:bg-gray-700 dark:border-gray-600"
-            title="Удалить"
-        >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
-        </button>
+    <div
+        style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.65rem; color: #9abfac; padding-top: 0.35rem; border-top: 1px solid #f3f4f6;">
+        <span class="material-symbols-outlined" style="font-size: 13px;">{{ $activityIcon }}</span>
+        <span
+            style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ Str::limit($activityText, 28) }}</span>
+        <span style="white-space: nowrap;">{{ $activityTime->diffForHumans(short: true) }}</span>
     </div>
 </div>

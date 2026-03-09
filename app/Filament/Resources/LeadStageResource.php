@@ -4,7 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\LeadStageResource\Pages;
 use App\Models\LeadStage;
-use App\Models\Organization;
+use App\Support\OrganizationContext;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -17,7 +17,6 @@ use Filament\Forms\Components\Hidden;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Columns\ColorColumn;
-use Filament\Facades\Filament;
 
 class LeadStageResource extends Resource
 {
@@ -27,8 +26,22 @@ class LeadStageResource extends Resource
     protected static ?string $navigationLabel = 'Стадии лидов';
     protected static ?string $modelLabel = 'Стадия';
     protected static ?string $pluralModelLabel = 'Стадии лидов';
-    protected static ?string $navigationGroup = 'Настройки';
+    protected static ?string $navigationGroup = 'Администрирование';
     protected static ?int $navigationSort = 10;
+
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->role === 'admin';
+    }
+
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = parent::getEloquentQuery();
+        if ($organizationId = OrganizationContext::currentId()) {
+            $query->where('organization_id', $organizationId);
+        }
+        return $query;
+    }
 
     public static function form(Form $form): Form
     {
@@ -71,7 +84,7 @@ class LeadStageResource extends Resource
                             ->helperText('Показывать на канбан-доске'),
 
                         Hidden::make('organization_id')
-                            ->default(fn() => Filament::getTenant()?->id ?? Organization::first()?->id ?? 1),
+                            ->default(fn() => OrganizationContext::currentId()),
                     ]),
             ]);
     }

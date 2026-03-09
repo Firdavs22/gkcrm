@@ -103,42 +103,49 @@
                                 </div>
                             </td>
                             @foreach($this->days as $day)
-                                                    @php
-                                                        $status = $this->getAttendanceStatus($child->id, $day->format('Y-m-d'));
-                                                    @endphp
-                                 <td
-                                                        class="px-2 py-2 w-36 text-center {{ $day->isToday() ? 'bg-primary-50/30 dark:bg-primary-900/5' : '' }}">
-                                                        <div class="flex justify-center gap-1">
-                                                            {{-- Присутствует --}}
-                                                            <button
-                                                                wire:click="toggleStatus({{ $child->id }}, '{{ $day->format('Y-m-d') }}', 'present')"
-                                                                title="Присутствует"
-                                                                class="size-7 rounded-full flex items-center justify-center transition-colors {{ $status === 'present' ? 'bg-green-100 text-green-700 border border-green-300' : 'bg-gray-100 text-gray-400 hover:bg-gray-200 dark:bg-gray-800' }}">
-                                                                <x-heroicon-s-check class="w-4 h-4" />
-                                                            </button>
-                                                            {{-- Нет --}}
-                                                            <button
-                                                                wire:click="toggleStatus({{ $child->id }}, '{{ $day->format('Y-m-d') }}', 'absent')"
-                                                                title="Отсутствует"
-                                                                class="size-7 rounded-full flex items-center justify-center transition-colors {{ $status === 'absent' ? 'bg-red-100 text-red-700 border border-red-300' : 'bg-gray-100 text-gray-400 hover:bg-gray-200 dark:bg-gray-800' }}">
-                                                                <x-heroicon-s-x-mark class="w-4 h-4" />
-                                                            </button>
-                                                            {{-- Болеет --}}
-                                                            <button
-                                                                wire:click="toggleStatus({{ $child->id }}, '{{ $day->format('Y-m-d') }}', 'sick')"
-                                                                title="Болеет"
-                                                                class="size-7 rounded-full flex items-center justify-center transition-colors {{ $status === 'sick' ? 'bg-orange-100 text-orange-700 border border-orange-300' : 'bg-gray-100 text-gray-400 hover:bg-gray-200 dark:bg-gray-800' }}">
-                                                                <x-heroicon-s-heart class="w-4 h-4" />
-                                                            </button>
-                                                            {{-- Отпуск --}}
-                                                            <button
-                                                                wire:click="toggleStatus({{ $child->id }}, '{{ $day->format('Y-m-d') }}', 'vacation')"
-                                                                title="Отпуск"
-                                                                class="size-7 rounded-full flex items-center justify-center transition-colors {{ $status === 'vacation' ? 'bg-blue-100 text-blue-700 border border-blue-300' : 'bg-gray-100 text-gray-400 hover:bg-gray-200 dark:bg-gray-800' }}">
-                                                                <x-heroicon-s-sun class="w-4 h-4" />
-                                                            </button>
-                                                        </div>
-                                                    </td>
+                                @php
+                                    $status = $this->getAttendanceStatus($child->id, $day->format('Y-m-d'));
+                                    $cellStyle = match ($status) {
+                                        'present' => 'background-color: #f0fdf4;',
+                                        'absent' => 'background-color: #fef2f2;',
+                                        'sick' => 'background-color: #fff7ed;',
+                                        'vacation' => 'background-color: #eff6ff;',
+                                        default => '',
+                                    };
+                                @endphp
+                                <td class="px-2 py-2 w-36 text-center"
+                                    style="{{ $cellStyle }} {{ $day->isToday() ? 'box-shadow: inset 0 0 0 2px #93c5fd;' : '' }}">
+                                    <div class="flex justify-center gap-1">
+                                        {{-- Присутствует --}}
+                                        <button
+                                            wire:click="toggleStatus({{ $child->id }}, '{{ $day->format('Y-m-d') }}', 'present')"
+                                            title="Присутствует" class="size-7 rounded-full flex items-center justify-center"
+                                            style="{{ $status === 'present' ? 'background-color: #22c55e; color: white; box-shadow: 0 4px 6px -1px rgba(0,0,0,.1); transform: scale(1.1); border: 2px solid #16a34a;' : 'background-color: #f3f4f6; color: #9ca3af;' }}">
+                                            <x-heroicon-s-check class="w-4 h-4" />
+                                        </button>
+                                        {{-- Нет --}}
+                                        <button
+                                            wire:click="toggleStatus({{ $child->id }}, '{{ $day->format('Y-m-d') }}', 'absent')"
+                                            title="Отсутствует" class="size-7 rounded-full flex items-center justify-center"
+                                            style="{{ $status === 'absent' ? 'background-color: #ef4444; color: white; box-shadow: 0 4px 6px -1px rgba(0,0,0,.1); transform: scale(1.1); border: 2px solid #dc2626;' : 'background-color: #f3f4f6; color: #9ca3af;' }}">
+                                            <x-heroicon-s-x-mark class="w-4 h-4" />
+                                        </button>
+                                        {{-- Болеет --}}
+                                        <button
+                                            wire:click="toggleStatus({{ $child->id }}, '{{ $day->format('Y-m-d') }}', 'sick')"
+                                            title="Болеет" class="size-7 rounded-full flex items-center justify-center"
+                                            style="{{ $status === 'sick' ? 'background-color: #f97316; color: white; box-shadow: 0 4px 6px -1px rgba(0,0,0,.1); transform: scale(1.1); border: 2px solid #ea580c;' : 'background-color: #f3f4f6; color: #9ca3af;' }}">
+                                            <x-heroicon-s-heart class="w-4 h-4" />
+                                        </button>
+                                        {{-- Отпуск --}}
+                                        <button
+                                            wire:click="toggleStatus({{ $child->id }}, '{{ $day->format('Y-m-d') }}', 'vacation')"
+                                            title="Отпуск" class="size-7 rounded-full flex items-center justify-center"
+                                            style="{{ $status === 'vacation' ? 'background-color: #3b82f6; color: white; box-shadow: 0 4px 6px -1px rgba(0,0,0,.1); transform: scale(1.1); border: 2px solid #2563eb;' : 'background-color: #f3f4f6; color: #9ca3af;' }}">
+                                            <x-heroicon-s-sun class="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </td>
                             @endforeach
                         </tr>
                     @endforeach

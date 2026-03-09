@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\AttendanceRecord;
 use App\Models\Child;
 use App\Models\Group;
+use App\Support\OrganizationContext;
 use Carbon\Carbon;
 use Filament\Pages\Page;
 use Filament\Notifications\Notification;
@@ -22,13 +23,20 @@ class AttendancePage extends Page
 
     public function mount()
     {
+        $organizationId = OrganizationContext::currentId();
         $this->weekStart = Carbon::now()->startOfWeek()->format('Y-m-d');
-        $this->groupId = Group::first()->id ?? null;
+        $this->groupId = Group::query()
+            ->when($organizationId, fn($q) => $q->where('organization_id', $organizationId))
+            ->first()
+            ?->id;
     }
 
     public function getGroupsProperty()
     {
-        return Group::all();
+        $organizationId = OrganizationContext::currentId();
+        return Group::query()
+            ->when($organizationId, fn($q) => $q->where('organization_id', $organizationId))
+            ->get();
     }
 
     public function getDaysProperty()
@@ -45,34 +53,45 @@ class AttendancePage extends Page
     {
         if (!$this->groupId)
             return [];
-        return Child::whereHas('enrollments', function ($query) {
-            $query->where('group_id', $this->groupId)->where('status', 'active');
-        })->get();
+        $organizationId = OrganizationContext::currentId();
+        return Child::query()
+            ->when($organizationId, fn($q) => $q->where('organization_id', $organizationId))
+            ->whereHas('enrollments', function ($query) {
+                $query->where('group_id', $this->groupId)->where('status', 'active');
+            })
+            ->get();
     }
 
     public function getAttendanceStatus($childId, $date)
     {
         $record = AttendanceRecord::where('child_id', $childId)
-            ->where('date', $date)
+            ->where('group_id', $this->groupId)
+            ->whereDate('date', Carbon::parse($date)->format('Y-m-d'))
             ->first();
         return $record ? $record->status : null;
     }
 
     public function toggleStatus($childId, $dateString, $status)
     {
-        $date = Carbon::parse($dateString);
+        $dateFormatted = Carbon::parse($dateString)->format('Y-m-d');
+        $organizationId = OrganizationContext::currentId();
 
-        AttendanceRecord::updateOrCreate(
-            [
+        $record = AttendanceRecord::where('child_id', $childId)
+            ->where('group_id', $this->groupId)
+            ->whereDate('date', $dateFormatted)
+            ->first();
+
+        if ($record) {
+            $record->update(['status' => $status]);
+        } else {
+            AttendanceRecord::create([
                 'child_id' => $childId,
-                'date' => $date->format('Y-m-d'),
-                'organization_id' => 1, // Default for now
-            ],
-            [
-                'status' => $status,
                 'group_id' => $this->groupId,
-            ]
-        );
+                'date' => $dateFormatted,
+                'status' => $status,
+                'organization_id' => $organizationId,
+            ]);
+        }
 
         Notification::make()
             ->title('Посещение сохранено')

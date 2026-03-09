@@ -25,7 +25,7 @@ class GroupResource extends Resource
     protected static ?string $modelLabel = 'Группа';
     protected static ?string $pluralModelLabel = 'Группы';
     protected static ?string $navigationIcon = 'heroicon-o-user-group';
-    protected static ?string $navigationGroup = 'Детский сад';
+    protected static ?string $navigationGroup = 'Направления';
     protected static bool $shouldRegisterNavigation = false;
 
     public static function form(Form $form): Form

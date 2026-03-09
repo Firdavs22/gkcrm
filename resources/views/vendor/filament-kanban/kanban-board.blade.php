@@ -1,21 +1,44 @@
 <x-filament-panels::page>
+    @include('filament.partials.kindergarten-theme')
+
+    {{-- Material Symbols --}}
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+        rel="stylesheet" />
+
+    {{-- Custom Scrollbar Styles --}}
+    <style>
+        .kanban-column-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .kanban-column-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .kanban-column-scroll::-webkit-scrollbar-thumb {
+            background-color: rgba(76, 154, 102, 0.2);
+            border-radius: 20px;
+        }
+
+        .kanban-column-scroll:hover::-webkit-scrollbar-thumb {
+            background-color: rgba(76, 154, 102, 0.4);
+        }
+    </style>
+
     {{-- Filter Bar --}}
-    <div x-data="{ periodFilter: '' }" class="mb-4 flex items-center gap-3 flex-wrap">
+    <div x-data="{ periodFilter: '' }"
+        style="margin-bottom: 1rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
         {{-- Search Input --}}
-        <div class="relative" style="min-width: 280px;">
-            <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" fill="none"
-                stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
+        <div style="position: relative; min-width: 280px;">
+            <span class="material-symbols-outlined"
+                style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); font-size: 18px; color: #4c9a66; pointer-events: none;">search</span>
             <input type="text" placeholder="Поиск по имени, телефону..."
-                style="padding-left: 40px; padding-right: 12px;"
-                class="w-full py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-primary-500" />
+                style="width: 100%; padding: 0.5rem 0.75rem 0.5rem 2.5rem; font-size: 0.875rem; border: 1px solid #e7f3eb; border-radius: 0.5rem; background: white; color: #0d1b12;" />
         </div>
 
         {{-- Stage Filter --}}
-        <select style="padding-left: 12px; padding-right: 32px; min-width: 150px;"
-            class="py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white appearance-none">
+        <select
+            style="padding: 0.5rem 2rem 0.5rem 0.75rem; min-width: 150px; font-size: 0.875rem; border: 1px solid #e7f3eb; border-radius: 0.5rem; background: white; color: #0d1b12; appearance: none; cursor: pointer;">
             <option value="">Все стадии</option>
             @foreach($statuses as $status)
                 <option value="{{ $status['id'] }}">{{ $status['title'] }}</option>
@@ -23,8 +46,8 @@
         </select>
 
         {{-- Period Filter --}}
-        <select x-model="periodFilter" style="padding-left: 12px; padding-right: 32px; min-width: 160px;"
-            class="py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white appearance-none">
+        <select x-model="periodFilter"
+            style="padding: 0.5rem 2rem 0.5rem 0.75rem; min-width: 160px; font-size: 0.875rem; border: 1px solid #e7f3eb; border-radius: 0.5rem; background: white; color: #0d1b12; appearance: none; cursor: pointer;">
             <option value="">Всё время</option>
             <option value="today">Сегодня</option>
             <option value="week">Эта неделя</option>
@@ -32,21 +55,23 @@
             <option value="custom">Указать период</option>
         </select>
 
-        {{-- Date Range - показывается только при выборе "Указать период" --}}
+        {{-- Date Range --}}
         <div x-show="periodFilter === 'custom'" x-transition:enter="transition ease-out duration-200"
             x-transition:enter-start="opacity-0 transform scale-95"
-            x-transition:enter-end="opacity-100 transform scale-100" class="flex items-center gap-2">
-            <input type="date" style="padding: 8px 12px;"
-                class="text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
-            <span class="text-gray-400">—</span>
-            <input type="date" style="padding: 8px 12px;"
-                class="text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+            x-transition:enter-end="opacity-100 transform scale-100"
+            style="display: flex; align-items: center; gap: 0.5rem;">
+            <input type="date"
+                style="padding: 0.5rem 0.75rem; font-size: 0.875rem; border: 1px solid #e7f3eb; border-radius: 0.5rem; background: white; color: #0d1b12;" />
+            <span style="color: #9abfac;">—</span>
+            <input type="date"
+                style="padding: 0.5rem 0.75rem; font-size: 0.875rem; border: 1px solid #e7f3eb; border-radius: 0.5rem; background: white; color: #0d1b12;" />
         </div>
     </div>
 
     {{-- Kanban Board - Full Height --}}
     <div class="flex-1 min-h-0" style="height: calc(100vh - 220px);">
-        <div x-data wire:ignore.self class="h-full flex overflow-x-auto gap-4 pb-4" style="scrollbar-width: thin;">
+        <div x-data wire:ignore.self class="h-full flex overflow-x-auto pb-4"
+            style="scrollbar-width: thin; gap: 1.25rem;">
             @foreach($statuses as $status)
                 @include(static::$statusView)
             @endforeach
@@ -190,150 +215,14 @@
     <x-filament::modal id="lead-detail-modal" width="4xl" slide-over>
         @if($this->selectedLead)
             <x-slot name="heading">
-                <div class="flex items-center gap-3">
-                    @php
-                        $name = $this->selectedLead->child_name ?: $this->selectedLead->parent_name;
-                        $initials = Str::upper(Str::substr($name, 0, 1));
-                        $avatarColors = ['bg-purple-500', 'bg-blue-500', 'bg-green-500', 'bg-orange-500', 'bg-pink-500'];
-                        $avatarColor = $avatarColors[$this->selectedLead->id % count($avatarColors)];
-                    @endphp
-                    <div
-                        class="h-12 w-12 rounded-full {{ $avatarColor }} text-white flex items-center justify-center font-bold text-lg">
-                        {{ $initials }}
-                    </div>
-                    <div>
-                        <div class="text-lg font-semibold">{{ $this->selectedLead->child_name ?: 'Ребёнок' }}</div>
-                        <div class="text-sm text-gray-500">{{ $this->selectedLead->parent_name }}</div>
-                    </div>
-                </div>
+                Карточка лида
             </x-slot>
 
-            <div class="space-y-6">
-                {{-- Contact Info --}}
-                <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-4">
-                    <h4 class="font-medium text-gray-700 dark:text-gray-300 mb-3">📇 Контактная информация</h4>
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <span class="text-xs text-gray-500">Телефон</span>
-                            <div class="flex items-center gap-2">
-                                <a href="tel:{{ $this->selectedLead->phone }}"
-                                    class="text-primary-600 hover:underline font-medium">
-                                    {{ $this->selectedLead->phone }}
-                                </a>
-                                <a href="tel:{{ $this->selectedLead->phone }}"
-                                    class="p-1 rounded bg-green-100 text-green-700 hover:bg-green-200">
-                                    <x-heroicon-m-phone class="w-4 h-4" />
-                                </a>
-                            </div>
-                        </div>
-                        @if($this->selectedLead->email)
-                            <div>
-                                <span class="text-xs text-gray-500">Email</span>
-                                <a href="mailto:{{ $this->selectedLead->email }}"
-                                    class="block text-primary-600 hover:underline">
-                                    {{ $this->selectedLead->email }}
-                                </a>
-                            </div>
-                        @endif
-                        @if($this->selectedLead->child_birthdate || $this->selectedLead->birth_date)
-                            <div>
-                                <span class="text-xs text-gray-500">Дата рождения</span>
-                                <div class="font-medium">
-                                    {{ ($this->selectedLead->child_birthdate ?? $this->selectedLead->birth_date)?->format('d.m.Y') }}
-                                </div>
-                            </div>
-                        @endif
-                        @if($this->selectedLead->desiredProduct)
-                            <div>
-                                <span class="text-xs text-gray-500">Интересующий продукт</span>
-                                <div class="font-medium text-primary-600">{{ $this->selectedLead->desiredProduct->name }}</div>
-                            </div>
-                        @endif
-                    </div>
-                </div>
-
-                {{-- Quick Actions --}}
-                <div>
-                    <h4 class="font-medium text-gray-700 dark:text-gray-300 mb-3">⚡ Быстрые действия</h4>
-                    <div class="flex flex-wrap gap-2">
-                        <button wire:click="$set('newActivityType', 'call')"
-                            class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium {{ $this->newActivityType === 'call' ? 'bg-green-600 text-white' : 'bg-green-100 text-green-700 hover:bg-green-200' }}">
-                            📞 Звонок
-                        </button>
-                        <button wire:click="$set('newActivityType', 'message')"
-                            class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium {{ $this->newActivityType === 'message' ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-700 hover:bg-blue-200' }}">
-                            💬 Сообщение
-                        </button>
-                        <button wire:click="$set('newActivityType', 'visit')"
-                            class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium {{ $this->newActivityType === 'visit' ? 'bg-orange-600 text-white' : 'bg-orange-100 text-orange-700 hover:bg-orange-200' }}">
-                            🏠 Экскурсия
-                        </button>
-                        <button wire:click="$set('newActivityType', 'meeting')"
-                            class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium {{ $this->newActivityType === 'meeting' ? 'bg-purple-600 text-white' : 'bg-purple-100 text-purple-700 hover:bg-purple-200' }}">
-                            🤝 Встреча
-                        </button>
-                        <button wire:click="$set('newActivityType', 'note')"
-                            class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium {{ $this->newActivityType === 'note' ? 'bg-gray-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200' }}">
-                            📝 Заметка
-                        </button>
-                    </div>
-
-                    {{-- Activity Form --}}
-                    @if($this->newActivityType)
-                        <div class="mt-4 p-4 bg-primary-50 dark:bg-primary-900/20 rounded-lg space-y-3">
-                            <textarea wire:model="newActivityNote" rows="2" placeholder="Описание или комментарий..."
-                                class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-sm"></textarea>
-
-                            <div class="flex items-center gap-3">
-                                <div class="flex-1">
-                                    <label class="block text-xs text-gray-500 mb-1">Следующий контакт</label>
-                                    <input type="datetime-local" wire:model="nextTaskDate"
-                                        class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-sm" />
-                                </div>
-                                <button wire:click="addActivity"
-                                    class="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 font-medium">
-                                    Сохранить
-                                </button>
-                            </div>
-                        </div>
-                    @endif
-                </div>
-
-                {{-- Activity History --}}
-                <div>
-                    <h4 class="font-medium text-gray-700 dark:text-gray-300 mb-3">📋 История взаимодействий</h4>
-                    <div class="space-y-2 max-h-64 overflow-y-auto">
-                        @forelse($this->selectedLead->activities as $activity)
-                            <div class="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
-                                @php
-                                    $typeIcons = [
-                                        'call' => '📞',
-                                        'message' => '💬',
-                                        'meeting' => '🤝',
-                                        'visit' => '🏠',
-                                        'note' => '📝',
-                                        'created' => '✨',
-                                        'status_changed' => '🔄',
-                                        'product_selected' => '🛍️',
-                                        'enrolled' => '🎓',
-                                    ];
-                                @endphp
-                                <span class="text-xl">{{ $typeIcons[$activity->type] ?? '📌' }}</span>
-                                <div class="flex-1">
-                                    <div class="text-sm text-gray-700 dark:text-gray-300">
-                                        {{ $activity->description ?: $activity->type }}
-                                    </div>
-                                    <div class="text-xs text-gray-400">{{ $activity->created_at->format('d.m.Y H:i') }}</div>
-                                </div>
-                            </div>
-                        @empty
-                            <div class="text-center py-8 text-gray-400">
-                                <div class="text-3xl mb-2">📭</div>
-                                <div>Нет записей</div>
-                            </div>
-                        @endforelse
-                    </div>
-                </div>
+            <div class="max-h-[82vh] overflow-y-auto pr-1">
+                @include('filament.leads.partials.lead-summary-and-timeline', [
+                    'lead' => $this->selectedLead,
+                    'timelineKeyPrefix' => 'kanban-lead-timeline',
+                ])
             </div>
 
             <x-slot name="footerActions">

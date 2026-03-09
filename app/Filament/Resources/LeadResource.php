@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\LeadResource\Pages;
 use App\Models\Lead;
+use App\Support\OrganizationContext;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -25,7 +26,11 @@ class LeadResource extends Resource
     // Filter out won/enrolled leads from the table
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return parent::getEloquentQuery()->where('status', '!=', 'won');
+        $query = parent::getEloquentQuery()->where('status', '!=', 'won');
+        if ($organizationId = OrganizationContext::currentId()) {
+            $query->where('organization_id', $organizationId);
+        }
+        return $query;
     }
 
     public static function form(Form $form): Form
@@ -33,7 +38,7 @@ class LeadResource extends Resource
         return $form
             ->schema([
                 Forms\Components\Hidden::make('organization_id')
-                    ->default(fn() => auth()->user()->organization_id ?? 1),
+                    ->default(fn() => OrganizationContext::currentId()),
 
                 Forms\Components\Section::make('Информация о лиде')
                     ->schema([
@@ -72,17 +77,41 @@ class LeadResource extends Resource
                             ->email()
                             ->maxLength(255),
                         Forms\Components\Select::make('assignee_user_id')
-                            ->relationship('assignee', 'name')
+                            ->relationship(
+                                'assignee',
+                                'name',
+                                modifyQueryUsing: function ($query) {
+                                    if ($organizationId = OrganizationContext::currentId()) {
+                                        $query->where('organization_id', $organizationId);
+                                    }
+                                }
+                            )
                             ->label('Ответственный'),
                     ])->columns(2),
 
                 Forms\Components\Section::make('Интересы')
                     ->schema([
                         Forms\Components\Select::make('desired_product_id')
-                            ->relationship('desiredProduct', 'name')
+                            ->relationship(
+                                'desiredProduct',
+                                'name',
+                                modifyQueryUsing: function ($query) {
+                                    if ($organizationId = OrganizationContext::currentId()) {
+                                        $query->where('organization_id', $organizationId);
+                                    }
+                                }
+                            )
                             ->label('Интересующий продукт'),
                         Forms\Components\Select::make('desired_group_id')
-                            ->relationship('desiredGroup', 'name')
+                            ->relationship(
+                                'desiredGroup',
+                                'name',
+                                modifyQueryUsing: function ($query) {
+                                    if ($organizationId = OrganizationContext::currentId()) {
+                                        $query->where('organization_id', $organizationId);
+                                    }
+                                }
+                            )
                             ->label('Интересующая группа'),
                     ])->columns(2),
 
@@ -100,6 +129,7 @@ class LeadResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->recordUrl(fn(Lead $record): string => static::getUrl('view', ['record' => $record]))
             ->columns([
                 Tables\Columns\TextColumn::make('status')
                     ->label('Статус')
@@ -137,6 +167,8 @@ class LeadResource extends Resource
                     ->label('Ответственный'),
             ])
             ->actions([
+                Tables\Actions\ViewAction::make()
+                    ->label('Карточка'),
                 Tables\Actions\EditAction::make()
                     ->label('Редактировать'),
                 Tables\Actions\Action::make('convert')
@@ -149,7 +181,12 @@ class LeadResource extends Resource
                     ->form([
                         Forms\Components\Select::make('group_id')
                             ->label('Группа')
-                            ->options(\App\Models\Group::all()->pluck('name', 'id'))
+                            ->options(function () {
+                                $organizationId = OrganizationContext::currentId();
+                                return \App\Models\Group::query()
+                                    ->when($organizationId, fn($q) => $q->where('organization_id', $organizationId))
+                                    ->pluck('name', 'id');
+                            })
                             ->required(),
                         Forms\Components\DatePicker::make('start_date')
                             ->label('Дата начала')
@@ -157,9 +194,14 @@ class LeadResource extends Resource
                             ->required(),
                     ])
                     ->action(function (Lead $record, array $data) {
+                        $organizationId = OrganizationContext::currentId() ?? $record->organization_id;
+                        $group = \App\Models\Group::query()
+                            ->when($organizationId, fn($q) => $q->where('organization_id', $organizationId))
+                            ->findOrFail($data['group_id']);
+
                         // Create Child using correct field mappings
                         $child = \App\Models\Child::create([
-                            'organization_id' => $record->organization_id,
+                            'organization_id' => $organizationId,
                             'first_name' => $record->child_name ?? 'Без имени',
                             'last_name' => '',
                             'parent_name' => $record->parent_name,
@@ -170,15 +212,19 @@ class LeadResource extends Resource
 
                         // Create Enrollment
                         \App\Models\Enrollment::create([
-                            'organization_id' => $record->organization_id,
+                            'organization_id' => $organizationId,
                             'child_id' => $child->id,
-                            'group_id' => $data['group_id'],
+                            'group_id' => $group->id,
                             'status' => 'active',
                             'start_date' => $data['start_date'],
                         ]);
 
-                        // Update Lead
-                        $record->update(['status' => 'won']);
+                        // Update Lead and link created child for further history aggregation
+                        $record->update([
+                            'status' => 'won',
+                            'child_id' => $child->id,
+                            'last_activity_at' => now(),
+                        ]);
 
                         \Filament\Notifications\Notification::make()
                             ->title('Лид конвертирован')
@@ -207,6 +253,7 @@ class LeadResource extends Resource
         return [
             'index' => Pages\ListLeads::route('/'),
             'create' => Pages\CreateLead::route('/create'),
+            'view' => Pages\ViewLead::route('/{record}'),
             'edit' => Pages\EditLead::route('/{record}/edit'),
         ];
     }
